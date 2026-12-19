@@ -15,11 +15,14 @@ parameters (o : LensOptions)
         tpe := piAll `(Lens' ~(arg) ~(x.type)) p.implicits
      in simpleClaim vis (lname $ argName x) tpe
 
-  ldef : BoundArg 0 RegularNamed -> Decl
-  ldef (BA x _ _) =
+  app : BoundArg 0 RegularNamed -> BoundArg 1 RegularNamed -> TTImp
+  app (BA x _ _) (BA y [n] _) = if argName x == argName y then `(x) else var n
+
+  ldef : Con n vs -> BoundArg 0 RegularNamed -> Decl
+  ldef c b0@(BA x _ _) =
     let fld := argName x
         nme := lname fld
-        u   := update [ISetField [nameStr fld] `(x)] `(y)
+        u   := iCase `(y) implicitFalse [mapArgs regularNamed id (app b0) c]
      in def nme [patClause (var nme) `(lens ~(var fld) $ \x,y => ~(u))]
 
 
@@ -27,12 +30,12 @@ parameters (o : LensOptions)
   export
   LensesVisO : Visibility -> List Name -> ParamTypeInfo -> Res (List TopLevel)
   LensesVisO vis nms p = case p.info.cons of
-    [c] => Right (lenses c.args)
+    [c] => Right (lenses c c.args)
     _   => Left "Lenses can only be derived for record types"
     where
-      lenses : Vect n Arg -> List TopLevel
-      lenses args =
-        map (\x => TL (lclaim vis p x) (ldef x)) (boundArgs regularNamed args []) <>> []
+      lenses : Con n vs -> Vect m Arg -> List TopLevel
+      lenses c args =
+        map (\x => TL (lclaim vis p x) (ldef c x)) (boundArgs regularNamed args []) <>> []
 
   ||| Alias for `LensesVisO Public`
   export %inline
